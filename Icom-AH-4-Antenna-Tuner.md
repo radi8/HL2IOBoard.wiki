@@ -73,5 +73,3 @@ Register Value (REG_ANTENNA_TUNER)	Direction	Meaning
 0xFB	Pico → Host	Error: Timeout waiting for AH-4 to assert AH4_KEY (600 ms)
 0xFC	Pico → Host	Error: AH-4 signaled a failed tune (200 ms low error pulse on AH4_KEY)
 0xFD	Pico → Host	Error: Global safety timeout exceeded (4000 ms)
-
-If
