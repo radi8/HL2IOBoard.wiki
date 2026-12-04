@@ -1,26 +1,60 @@
-Writing the Discovery for Your Tuner:
 
-Unlike the Icom AH-4—which requires asserting START to provoke a pseudo-tune handshake and monitoring KEY for a 300 ms low pulse followed by a 70 ms reset pulse—a simple standalone tuner like the N7DDC ATU-100 does not respond to a start pulse unless RF power (typically > 5W) is simultaneously applied.
-Instead, the ATU-[1](https://hamoperator.com/HF/AH-4_Design_and_Operation.pdf#page=6)00 simplifies discovery:
-1. Hardware Pull-Up Detection: When powered on and idle, the ATU-100's active-low /Tx_req output (RA6 on Extended boards, RA3 on Mini boards) holds the line HIGH (+5V).
-[2](https://hamoperator.com/HF/AH-4_Design_and_Operation.pdf#page=7). Pico Input Configuration: By configuring the Pico's sensing pin (ATU_TX_REQ) with an internal pull-down (gpio_pull_down), an unconnected or unpowered tuner will reliably read 0 (LOW), while a connected and powered ATU-100 will pull the line 1 (HIGH).
-3. Non-Blocking Startup Check: After a brief settling delay (100 ms) to allow the ATU-100's PIC16F1938 to boot, the discovery state machine simply reads ATU_TX_REQ. If it reads 1, tuner_present is set to 1 without needing to pulse the TUNE line or cycle the relays.
+Interfacing an Antenna Tuner to the N2ADR IO Board (Hermes-Lite 2)
 
-Key Hardware & Logic Notes for Your Documentation
 
-• Inverting Transistor Reminder: In your IcomAh4() code, gpio_put(AH4_START, 1) drives an open-collector transistor on the N2ADR IO Board to pull the AH-4's START line to GND. The same hardware applies to ATU_START—setting the Pico GPIO to 1 pulls the ATU-100's RB0 (TUNE) pin to GND.
-• Why gpio_pull_down(ATU_TX_REQ) is Essential: On the AH-4, KEY is pulled up to 13.8V on the radio side and tested actively with a pulse. On the ATU-100, /Tx_req is driven directly by a push-pull CMOS output on the PIC16F1938 (RA6/RA3). Enabling gpio_pull_down(ATU_TX_REQ) in setup() guarantees the pin won't float high when the tuner cable is unplugged.
+1. Tuner Discovery Overview
 
-Hardware Interfacing & Level Shifting (N2ADR IO Board to ATU-100)
+Some SDR software packages, such as SDRoxide, require a tuner discovery routine because they support multiple tuner models and adapt their user interface to match the active hardware. In particular, SDRoxide supports tuners like the FlexRadio ATU, which generates its own tuning RF internally rather than requesting a carrier from the SDR software.
+In contrast, SDR applications such as Quisk or piHPSDR assume a tuner is present and do not require discovery—though including a discovery routine in your Raspberry Pi Pico firmware will not cause any conflict.
+In the N2ADR IO Board firmware:
+• tuner_present is initialized to 0xFF (untested) at power-up and updated by the non-blocking discovery routine to 1 (present) or 0 (absent).
+• The host software can interrogate tuner presence at any time by writing 0x03 to REG_ANTENNA_TUNER and reading REG_FAULT (0x01 = present, 0x02 = absent).
 
-Because the ATU-100 operates at 5V TTL logic while the Raspberry Pi Pico uses 3.3V GPIO levels, the two control lines must be interfaced safely:
-1. Start Line (ATU_START -> ATU-100 RB0 / TUNE pad):
-	• Connect to one of the N2ADR IO Board's open-drain outputs (e.g., J6 OD1/OD2).
-	• Because it is open-drain, the ATU-100's 5V pull-up will not back-feed the Pico. Driving the Pico output HIGH pulls the ATU-100 TUNE line to GND.
-2. Transmit Request Line (ATU-100 RA6 /Tx_req -> ATU_TX_REQ Pico Input):
-	• Do not connect the ATU-100's 5V /Tx_req pin directly to a raw Pico GPIO pin, as RP2040 GPIOs are not 5V-tolerant when unpowered or driven above 3.6V.
-	• If using an unprotected input pin on J6, add a simple two-resistor voltage divider (10 kΩ series from ATU-100 RA6 to the Pico pin, and 18 kΩ or 20 kΩ from the Pico pin to GND). This scales the 5V idle signal down to ~3.2V–3.3V while naturally pulling the pin LOW (0V) if the tuner is disconnected or powered off.
-	• In your Pico setup() initialization, configure the input pin with its internal pull-down enabled as a backup:cpp
+2. Writing Discovery & Control for a Simple Tuner (N7DDC ATU-100)
+
+Unlike the Icom AH-4—which requires pulsing START to provoke a 300 ms KEY handshake followed by a 70 ms reset pulse—a standalone tuner like the N7DDC ATU-100 does not respond to a start pulse unless RF power (default > 5W) is simultaneously applied.
+Instead, the ATU-100 provides a straightforward 5V TTL status line (/Tx_req) that enables passive hardware discovery and a simple two-wire tuning handshake.
+
+Hardware Connections & Level Shifting
+
+Because the ATU-100 uses 5V TTL logic while the Raspberry Pi Pico operates at 3.3V, ensure the signals are properly buffered:
+
+Signal Function	ATU-100 Pin (PIC16F1938)	N2ADR IO Board / Pico	Electrical & Level-Shifting Notes
+Start / Reset (ATU_START)	RB0 (Pin 21 / TUNE pad)	Open-collector output (e.g., J6 OD1/OD2)	Active Low. Setting the Pico GPIO HIGH drives the open-drain transistor to pull RB0 to GND.
+Tx Request (/Tx_req -> ATU_TX_REQ)	RA6 (Pin 10, Extended) or RA3 (Pin 5, Mini)	Pico GPIO input (with gpio_pull_down)	Active Low (5V idle, 0V tuning). Use a voltage divider (10 kΩ series from ATU-100, 18 kΩ–20 kΩ to GND) to scale 5V down to ~3.3V and prevent floating inputs.
+Ground	GND	GND (J6)	Common ground reference required.
+
+In your Pico setup() initialization, enable the internal pull-down on the sensing pin as a safeguard:
+cpp
 gpio_init(ATU_TX_REQ);
 gpio_set_dir(ATU_TX_REQ, GPIO_IN);
-gpio_pull_down(ATU_TX_REQ);   // Ensures discovery reads 0 when tuner
+gpio_pull_down(ATU_TX_REQ);   // Ensures discovery reads 0 when the tuner is disconnected
+Use code with caution.
+
+3. How the ATU-100 Discovery & State Machine Work
+
+
+Power-Up Discovery (tuner_present == 0xFF)
+
+1. Settling (PRESENCE_SETTLING): Waits 100 ms after power-up so the ATU-100's PIC16F1938 microcontroller finishes booting.
+2. Pull-Up Check (PRESENCE_CHECK): Reads ATU_TX_REQ. When powered and idle, the ATU-100 holds /Tx_req HIGH (+5V). If the Pico reads 1, tuner_present is set to 1; if the tuner is unplugged or unpowered, the pull-down holds the line at 0 and tuner_present is set to 0.
+
+Tuning & Bypass State Machine (REG_ANTENNA_TUNER)
+
+The ATU-100 differentiates between a Reset/Bypass (< 250 ms pulse) and a Tune (> 250 ms pulse) based solely on how long RB0 (TUNE) is held low:
+• Host Writes 1 (Tune Request):
+	1. Verifies ATU_TX_REQ is HIGH (aborts with 0xFA if LOW).
+	2. Asserts ATU_START for 300 ms (> 250 ms threshold), then releases it.
+	3. Waits up to 600 ms for the ATU-100 to pull /Tx_req LOW (aborts with 0xFB on timeout).
+	4. Sets REG_ANTENNA_TUNER = 0xEE to instruct the SDR software to transmit a continuous CW carrier (> 5W).
+	5. Monitors /Tx_req until it returns HIGH (indicating tuning is complete or aborted), pulls GPIO05_OD1 (CN8) low for 60 ms to inhibit TX in piHPSDR while the host unkeys, and writes 0x00 (success) to REG_ANTENNA_TUNER.
+• Host Writes 2 (Reset / Bypass):
+	• Asserts ATU_START for 100 ms (< 250 ms), clearing all L/C relays in the ATU-100 before returning 0x00.
+• Timeout Safety:
+	• If any active tuning state exceeds 4000 ms, ATU_START is released, the state machine resets, and 0xFD is reported to the host.
+
+| Signal Function | ATU-100 Pin (PIC16F1938) | N2ADR IO Board / Pico | Electrical & Jumper Notes |
+| --- | --- | --- | --- |
+| **Start / Reset (`ATU_START`)** | `RB0` (Pin 21 / `TUNE` pad) | Jumperable 5V TTL / Open-Collector output (e.g., `J6`) | **Active Low.** Configure the board's output jumper for **5V TTL** (or open-collector). Setting `ATU_START` to `1` pulls `RB0` to `GND`. |
+| **Tx Request (`/Tx_req` -> `ATU_TX_REQ`)** | `RA6` (Pin 10, Extended) or `RA3` (Pin 5, Mini) | Protected Analog/Digital Input (rated up to 28V) | **Active Low (5V idle, 0V tuning).** Connects directly to the protected input; enable `gpio_pull_down(ATU_TX_REQ)` on the Pico so an unplugged tuner reads `0`. |
+| **Ground** | `GND` | `GND` (`J6`) | Common ground reference required. |
