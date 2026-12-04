@@ -19,10 +19,12 @@ Hardware Connections & Level Shifting
 
 Because the ATU-100 uses 5V TTL logic while the Raspberry Pi Pico operates at 3.3V, ensure the signals are properly buffered:
 
-Signal Function	ATU-100 Pin (PIC16F1938)	N2ADR IO Board / Pico	Electrical & Level-Shifting Notes
-Start / Reset (ATU_START)	RB0 (Pin 21 / TUNE pad)	Open-collector output (e.g., J6 OD1/OD2)	Active Low. Setting the Pico GPIO HIGH drives the open-drain transistor to pull RB0 to GND.
-Tx Request (/Tx_req -> ATU_TX_REQ)	RA6 (Pin 10, Extended) or RA3 (Pin 5, Mini)	Pico GPIO input (with gpio_pull_down)	Active Low (5V idle, 0V tuning). Use a voltage divider (10 kΩ series from ATU-100, 18 kΩ–20 kΩ to GND) to scale 5V down to ~3.3V and prevent floating inputs.
-Ground	GND	GND (J6)	Common ground reference required.
+| Signal Function | ATU-100 Pin (PIC16F1938) | N2ADR IO Board / Pico | Electrical & Jumper Notes |
+| --- | --- | --- | --- |
+| **Start / Reset (`ATU_START`)** | `RB0` (Pin 21 / `TUNE` pad) | Jumperable 5V TTL / Open-Collector output (e.g., `J6`) | **Active Low.** Configure the board's output jumper for **5V TTL** (or open-collector). Setting `ATU_START` to `1` pulls `RB0` to `GND`. |
+| **Tx Request (`/Tx_req` -> `ATU_TX_REQ`)** | `RA6` (Pin 10, Extended) or `RA3` (Pin 5, Mini) | Protected Analog/Digital Input (rated up to 28V) | **Active Low (5V idle, 0V tuning).** Connects directly to the protected input; enable `gpio_pull_down(ATU_TX_REQ)` on the Pico so an unplugged tuner reads `0`. |
+| **Ground** | `GND` | `GND` (`J6`) | Common ground reference required. |
+
 
 In your Pico setup() initialization, enable the internal pull-down on the sensing pin as a safeguard:
 cpp
@@ -52,9 +54,3 @@ The ATU-100 differentiates between a Reset/Bypass (< 250 ms pulse) and a Tune (>
 	• Asserts ATU_START for 100 ms (< 250 ms), clearing all L/C relays in the ATU-100 before returning 0x00.
 • Timeout Safety:
 	• If any active tuning state exceeds 4000 ms, ATU_START is released, the state machine resets, and 0xFD is reported to the host.
-
-| Signal Function | ATU-100 Pin (PIC16F1938) | N2ADR IO Board / Pico | Electrical & Jumper Notes |
-| --- | --- | --- | --- |
-| **Start / Reset (`ATU_START`)** | `RB0` (Pin 21 / `TUNE` pad) | Jumperable 5V TTL / Open-Collector output (e.g., `J6`) | **Active Low.** Configure the board's output jumper for **5V TTL** (or open-collector). Setting `ATU_START` to `1` pulls `RB0` to `GND`. |
-| **Tx Request (`/Tx_req` -> `ATU_TX_REQ`)** | `RA6` (Pin 10, Extended) or `RA3` (Pin 5, Mini) | Protected Analog/Digital Input (rated up to 28V) | **Active Low (5V idle, 0V tuning).** Connects directly to the protected input; enable `gpio_pull_down(ATU_TX_REQ)` on the Pico so an unplugged tuner reads `0`. |
-| **Ground** | `GND` | `GND` (`J6`) | Common ground reference required. |
