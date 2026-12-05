@@ -1,23 +1,36 @@
-Discovery:
+# Tuner Discovery & SDR Software Integration
 
-Some SDR software, such as [SDRoxide](https://sdroxide.com/), requires a tuner discovery routine because it supports multiple tuner types and alters its user interface to accommodate the active hardware. In particular, it supports tuners like the [FlexRadio ATU](https://www.google.com/search?ibp=oshop&prds=pvt:hg,pvo:29,imageDocid:8754359880341027162,headlineOfferDocid:5162439473084405085,productDocid:5162439473084405085&q=product&sa=X&ved=2ahUKEwivtaCevLqYAxVv5DQHHZw0CnIQxa4PegYIAggPEAI), which generates its own tuning RF internally and does not require a tuning carrier from the SDR software. In contrast, SDR applications like Quisk or piHPSDR assume a tuner is present and do not require discovery—though including a discovery routine in your Pico firmware will not cause any conflict.
+## Overview
+Some SDR software packages, such as [SDRoxide](https://sdroxide.com/), require a tuner discovery routine because they support multiple tuner architectures and adapt their user interface to match the active hardware. For example, SDRoxide supports tuners like the FlexRadio ATU, which generates its own tuning RF internally and does not require a tuning carrier from the SDR software.
 
-Writing the Discovery & Interface for Your Tuner:
+In contrast, SDR applications such as **Quisk** or **piHPSDR** assume an external tuner is present and do not require discovery—though including a discovery routine in your Raspberry Pi Pico firmware will not cause any conflict.
 
-For a simple, standalone tuner like the popular N7DDC ATU-[1](https://github.com/dividebysandwich/sdroxide/releases)00, there is no serial communication protocol to query the device. Instead, the Raspberry Pi Pico on the N[2](https://machamradio.com/blog/2026/12/01/sdroxide-version-1-8-0-released/)ADR IO Board can detect the tuner's presence—and manage the entire tuning cycle—using two simple discrete control lines:
-1. Tuner Start (TUNE / BUTTON): Driven by one of the N2ADR IO Board's open-collector outputs (via connector J6) connected to RB0 (Pin 21) on the ATU-100.
-2. Transmit Request (/Tx_req): Connected from RA6 (Pin 10 on the ATU-100 Extended board, or RA3 on the Mini board) to an input on the N2ADR IO Board. (Note: Because the [ATU-100](https://www.google.com/search?ibp=oshop&prds=pvt:hg,pvo:29,imageDocid:14017890238768295248,gpcid:3745080512819148183,headlineOfferDocid:4532434066202220403,catalogid:1481611996160620763,productDocid:10056134456958070658&q=product&sa=X&ved=2ahUKEwivtaCevLqYAxVv5DQHHZw0CnIQxa4PegYIAgggEAI) operates at 5V TTL and the Pico uses 3.3V logic, ensure the input passes through the IO Board's 5V-tolerant gate/level-shifter or a series current-limiting resistor).
+In the N2ADR IO Board firmware:
+* **`tuner_present`** is initialized to `0xFF` (untested) at power-up and updated by a non-blocking startup routine to `1` (present) or `0` (absent).
+* Host software can query tuner presence at any time by writing `0x03` to `REG_ANTENNA_TUNER` and reading `REG_FAULT` (`0x01` = tuner present, `0x02` = no tuner detected).
 
-1. Implementing Discovery
+---
 
-Because the [ATU-100](https://www.google.com/search?ibp=oshop&prds=pvt:hg,pvo:29,imageDocid:14017890238768295248,gpcid:3745080512819148183,headlineOfferDocid:4532434066202220403,catalogid:1481611996160620763,productDocid:10056134456958070658&q=product&sa=X&ved=2ahUKEwivtaCevLqYAxVv5DQHHZw0CnIQxa4PegYIAgggEAQ)'s /Tx_req line sits at HIGH (+5V) when idle and drops LOW (0V) only while actively tuning, it provides an immediate hardware presence check:
-• Configure the Pico's sensing pin with a weak pull-down (or verify the IO Board's input stage defaults low when disconnected).
-• When the [ATU-100](https://www.google.com/search?ibp=oshop&prds=pvt:hg,pvo:29,imageDocid:14017890238768295248,gpcid:3745080512819148183,headlineOfferDocid:4532434066202220403,catalogid:1481611996160620763,productDocid:10056134456958070658&q=product&sa=X&ved=2ahUKEwivtaCevLqYAxVv5DQHHZw0CnIQxa4PegYIAgggEAU) is connected and powered on, its active-low /Tx_req pin holds the line HIGH.
-• During the [Pico](https://www.google.com/search?ibp=oshop&prds=pvt:hg,pvo:29,mid:576462567150505877,imageDocid:84618094579560787,gpcid:476004415011991749,headlineOfferDocid:16077238020966830326,catalogid:17389446882119395824,productDocid:18420780628889229875,rds:PC_11979912595668771019%7CPROD_PC_11979912595668771019&q=product&sa=X&ved=2ahUKEwivtaCevLqYAxVv5DQHHZw0CnIQxa4PegYIAgggEAY)'s startup or discovery poll, simply read this input: if it reads HIGH, report the tuner as discovered/present to the SDR software; if it reads LOW (floating/unconnected), report no tuner attached.
+## Discovery Methods by Tuner Type
 
-2. Executing the Tune Sequence
+Because different antenna tuners manage idle power and control lines differently, the Pico firmware uses one of two discovery strategies at boot:
 
-Once discovered, your Pico firmware should handle a tune request from the SDR software as follows:
-[1](https://github.com/jimahlstrom/HL2IOBoard). Initiate Tune: Pull the ATU-100 TUNE line (RB0) LOW for > [2](https://www.scribd.com/document/750450590/Schematic-ATU-100-mini)50 ms (e.g., [3](https://groups.io/g/ATU100/topic/serial_control_monitoring_of/88455799)00–500 ms), then release it back to open/HIGH. (A pulse shorter than 250 ms will reset the tuner's relays rather than start a tune cycle).
-2. Verify Tune Active & Request RF: Immediately monitor /Tx_req (RA6). Once the [ATU-100](https://www.google.com/search?ibp=oshop&prds=pvt:hg,pvo:29,imageDocid:14017890238768295248,gpcid:3745080512819148183,headlineOfferDocid:4532434066202220403,catalogid:1481611996160620763,productDocid:10056134456958070658&q=product&sa=X&ved=2ahUKEwivtaCevLqYAxVv5DQHHZw0CnIQxa4PegYIAggnEAE) pulls /Tx_req LOW, signal the SDR software (or Hermes-Lite 2) to key the transmitter and supply a continuous tuning carrier (at least 5W by default).
-3. Complete & Unkey: Continue monitoring /Tx_req. As soon as the ATU-[1](https://groups.io/g/ATU100/topic/serial_control_monitoring_of/88455799)00 finishes matching (or aborts), it returns /Tx_req to HIGH. Detect this rising edge in your Pico code and immediately command the SDR software to stop the tuning carrier and return to receive.
+### 1. Passive Pull-Up Detection (e.g., N7DDC ATU-100)
+Simple standalone tuners that keep their microcontroller powered on while idle hold their status output (`/Tx_req`) at **HIGH (+5V)** until a tune cycle begins:
+
+* Connect the tuner's `/Tx_req` line (`RA6` on ATU-100 Extended boards, or `RA3` on Mini boards) to one of the N2ADR IO Board's 28V-protected logic inputs (`J8`).
+* Enable the internal pull-down (`gpio_pull_down`) on that Pico GPIO pin so an unplugged or unpowered tuner reliably reads `0` (LOW).
+* After a brief `100 ms` power-up settling delay, the Pico samples the input: a **HIGH (`1`)** reading confirms the tuner is connected and sets `tuner_present = 1`, while **LOW (`0`)** sets `tuner_present = 0`.
+
+### 2. Active Handshake Detection (e.g., Icom AH-4)
+Tuners that shut down their internal microprocessor during receive to eliminate digital noise cannot be detected passively. Instead, the Pico performs a brief non-blocking handshake at power-up:
+
+1. **Trigger:** Asserts the open-collector `START` output (`J6`) to wake the tuner's processor.
+2. **Verify Response:** Monitors the protected `KEY` input (`J8`) for a low pulse (occurring roughly `300 ms` after `START` is asserted). If no response arrives within the timeout window, `tuner_present` is set to `0`.
+3. **Reset to Bypass:** Once `KEY` returns high, the Pico releases `START` and sends a short `70 ms` reset pulse to place the tuner into straight-through bypass before setting `tuner_present = 1`.
+
+---
+
+## Related Tuner Pages
+* [Icom AH-4 Antenna Tuner](Icom-AH-4-Antenna-Tuner) — Full state machine, error pulses, and `CN8` TX-inhibit timing.
+* [N7DDC ATU-100 Antenna Tuner](N7DDC-ATU-100-Antenna-Tuner) — Wiring, `J6`/`J8` pin assignments, and tuning state machine.
