@@ -10,7 +10,7 @@ In your Pico `setup()` initialization, enable the internal pull-down on the sens
 gpio_init(ATU_TX_REQ);
 gpio_set_dir(ATU_TX_REQ, GPIO_IN);
 gpio_pull_down(ATU_TX_REQ);   // Ensures discovery reads 0 when the tuner is disconnected
-
+```
 
 ## 1. Overview & Control Architecture
 The **N7DDC ATU-100** connects to the N2ADR IO Board using two 5V TTL lines (`ATU_START` and `ATU_TX_REQ`) and a common ground, utilizing pulse duration on `RB0` (`TUNE`) to choose between a relay reset (`< 250 ms`) and a tuning cycle (`> 250 ms`). Commands are processed via the Pico's `REG_ANTENNA_TUNER` and `REG_FAULT` I2C registers (see [Tuner Discovery & SDR Software Integration](Tuner-Discovery)).
