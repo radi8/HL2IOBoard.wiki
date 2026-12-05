@@ -27,6 +27,12 @@ These setups require an **active handshake test**—briefly asserting `START` to
 
 ---
 
+## Related Tuner Pages
+* [Icom AH-4 Antenna Tuner](Icom-AH-4-Antenna-Tuner) — Full state machine, error pulses, and `CN8` TX-inhibit timing.
+* [N7DDC ATU-100 Antenna Tuner](N7DDC-ATU-100-Antenna-Tuner) — Wiring, `J6`/`J8` pin assignments, and tuning state machine.
+
+---
+
 ## 3. Writing the Interface & Tune Sequence for a Simple Tuner (ATU-100)
 For a directly connected **N7DDC ATU-100**:
 1. **Tuner Start (`TUNE` / `BUTTON`):** Driven by an N2ADR IO Board open-collector output (`J6` or `J4`) wired to **`RB0`** (Pin 21) on the ATU-100.
