@@ -3,9 +3,9 @@
 ## 1. SDR Software Behavior & Discovery
 SDR consoles handle N2ADR IO Board tuner registers (`REG_ANTENNA_TUNER`) differently:
 
-* **SDRoxide:** Requires startup discovery (`REG_ANTENNA_TUNER = 0x03`), polls registers throughout the cycle (`0xEE` to key, `0x00` to unkey, `>= 0xF0` for faults), and supports independent tuners like the FlexRadio ATU.
 * **Quisk:** Assumes a tuner is present without discovery, but monitors `REG_ANTENNA_TUNER` (`0xEE` / `0x00`) to key and unkey the carrier.
 * **piHPSDR:** Assumes a tuner is present and ignores discovery. It writes `0x01` to `REG_ANTENNA_TUNER` to start a tune without polling registers. Because piHPSDR does not watch for `0x00` to unkey, the Pico firmware asserts a hardware **TX Inhibit pulse** (`GPIO05_OD1` pulling `CN8` low) upon completion to force return-to-receive.
+* **SDRoxide:** Requires startup discovery (`REG_ANTENNA_TUNER = 0x03`), polls registers throughout the cycle (`0xEE` to key, `0x00` to unkey, `>= 0xF0` for faults), and supports independent tuners like the FlexRadio ATU.
 
 Power-up discovery in Pico firmware satisfies SDRoxide while remaining transparent to Quisk and piHPSDR.
 
