@@ -2,6 +2,8 @@
 
 Documentation for the hardware interfaces, Raspberry Pi Pico firmware, and SDR software integration for the N2ADR IO Board.
 
+This Wiki is currently under construction and may contain wrong or inaccurate statements used as a placeholder for text to follow or be adjusted. Please use the information here - which is largely correct - with extreme care.
+
 ## 1. Board Overview & Registers
 * [Hardware Architecture & Connectors](Hardware-Architecture)
 * [I2C Register Map](I2C-Register-Map)
