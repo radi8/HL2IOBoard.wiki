@@ -13,7 +13,7 @@ In the N2ADR IO Board firmware:
 
 ## Discovery Methods by Tuner Type
 
-Because different antenna tuners manage idle power and control lines differently, the Pico firmware uses one of two discovery strategies at boot:
+Because different antenna tuners manage idle power and control lines differently, the Pico firmware should be programmed to use one of two discovery strategies at boot:
 
 ### 1. Passive Pull-Up Detection (e.g., N7DDC ATU-100)
 Simple standalone tuners that keep their microcontroller powered on while idle hold their status output (`/Tx_req`) at **HIGH (+5V)** until a tune cycle begins:
